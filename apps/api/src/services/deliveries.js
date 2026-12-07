@@ -39,7 +39,7 @@ export async function applyRiderAction(riderId, action, now = new Date()) {
   const settings = await getSettings();
 
   return withTx(async (client) => {
-    // Lock the stop first. Every action on this stop (including duplicates) now waits its turn.
+    // 1. Lock the stop first. Every action on this stop (including duplicates) now waits its turn.
     // (Locking it later would deadlock: the insert below takes a lighter lock on the same row.)
     const locked = await client.query('SELECT * FROM deliveries WHERE id = $1 FOR UPDATE', [deliveryId]);
     if (locked.rowCount === 0) return reject('delivery_not_found');
