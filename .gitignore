@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+build/
+.expo/
+*.log
+.DS_Store
+coverage/
+# Take-home brief stays private (not for a public repo)
+Mobile Engineer Take-Home_*.md
