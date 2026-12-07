@@ -23,8 +23,10 @@ const groupBy = (rows, key) => {
   return groups;
 };
 
-// Loads everything needed to price `date` for the given customers (or all active customers).
-async function loadInputs(db, date, customerIds) {
+// Loads everything needed to price the dates from..to (inclusive) for the given customers
+// (or all active customers). One load serves one date (route, demand, lock) or a range
+// (a customer's upcoming calendar).
+async function loadInputs(db, from, to, customerIds) {
   const customers = (await db.query(
     `SELECT c.*, u.name, u.phone
        FROM customers c JOIN users u ON u.id = c.user_id
@@ -37,18 +39,24 @@ async function loadInputs(db, date, customerIds) {
   // One query at a time: a pg client inside a transaction runs queries sequentially anyway.
   const subs = await db.query(
     `SELECT * FROM subscriptions
-      WHERE customer_id = ANY($1) AND start_date <= $2 AND (end_date IS NULL OR end_date >= $2)`,
-    [ids, date],
+      WHERE customer_id = ANY($1) AND start_date <= $3 AND (end_date IS NULL OR end_date >= $2)`,
+    [ids, from, to],
   );
-  const skips = await db.query('SELECT customer_id FROM delivery_skips WHERE customer_id = ANY($1) AND skip_date = $2', [ids, date]);
+  const skips = await db.query(
+    'SELECT customer_id, skip_date FROM delivery_skips WHERE customer_id = ANY($1) AND skip_date BETWEEN $2 AND $3',
+    [ids, from, to],
+  );
   const vacations = await db.query(
     `SELECT * FROM vacation_pauses
-      WHERE customer_id = ANY($1) AND cancelled_at IS NULL AND start_date <= $2 AND end_date >= $2`,
-    [ids, date],
+      WHERE customer_id = ANY($1) AND cancelled_at IS NULL AND start_date <= $3 AND end_date >= $2`,
+    [ids, from, to],
   );
-  const addons = await db.query(`SELECT * FROM addon_orders WHERE customer_id = ANY($1) AND delivery_date = $2 AND status = 'active'`, [ids, date]);
+  const addons = await db.query(
+    `SELECT * FROM addon_orders WHERE customer_id = ANY($1) AND delivery_date BETWEEN $2 AND $3 AND status = 'active'`,
+    [ids, from, to],
+  );
   const products = await db.query('SELECT * FROM products');
-  // Customers who joined an intro offer, and how many intro days they have used before this date.
+  // Customers who joined an intro offer, and how many intro days they used before `from`.
   const introRedemptions = await db.query(
     `SELECT r.customer_id, o.id AS offer_id, o.intro_days, o.intro_unit_price_paise, o.intro_category,
             (SELECT count(DISTINCT d.id)
@@ -57,7 +65,7 @@ async function loadInputs(db, date, customerIds) {
                 AND d.status IN ('pending', 'delivered') AND d.delivery_date < $2) AS days_used
        FROM offer_redemptions r JOIN offers o ON o.id = r.offer_id
       WHERE o.type = 'intro_price' AND r.customer_id = ANY($1)`,
-    [ids, date],
+    [ids, from],
   );
   // Money already promised to earlier locked-but-not-yet-delivered days.
   const reserved = await db.query(
@@ -65,20 +73,20 @@ async function loadInputs(db, date, customerIds) {
        FROM deliveries
       WHERE customer_id = ANY($1) AND status = 'pending' AND delivery_date < $2
       GROUP BY customer_id`,
-    [ids, date],
+    [ids, from],
   );
 
   const subIds = subs.rows.map((s) => s.id);
   const changes = (await db.query(
     'SELECT * FROM subscription_quantity_changes WHERE subscription_id = ANY($1) AND effective_from <= $2',
-    [subIds, date],
+    [subIds, to],
   )).rows;
 
   return {
     customers,
     subsByCustomer: groupBy(subs.rows, 'customer_id'),
     changes,
-    skipped: new Set(skips.rows.map((r) => r.customer_id)),
+    skipped: new Set(skips.rows.map((r) => `${r.customer_id}|${r.skip_date}`)),
     vacationsByCustomer: groupBy(vacations.rows, 'customer_id'),
     addonsByCustomer: groupBy(addons.rows, 'customer_id'),
     productsById: byId(products.rows),
@@ -87,50 +95,60 @@ async function loadInputs(db, date, customerIds) {
   };
 }
 
+// The one place that decides what a customer gets on a date, and whether it goes out.
+// Returns null when nothing is scheduled that day.
+//   availablePaise: wallet money not yet promised to earlier days (null = don't check balance)
+//   introDaysUsed:  intro-offer days already used before this date
+function buildStop(input, customer, date, { availablePaise, introDaysUsed }) {
+  const id = customer.user_id;
+  const intro = input.introByCustomer[id];
+  const order = buildOrderLines({
+    subscriptions: input.subsByCustomer[id] || [],
+    changes: input.changes,
+    addons: input.addonsByCustomer[id] || [],
+    productsById: input.productsById,
+    date,
+    intro: intro && {
+      offerId: intro.offer_id,
+      unitPricePaise: intro.intro_unit_price_paise,
+      category: intro.intro_category,
+      remainingDays: introRemainingDays(intro, introDaysUsed),
+    },
+  });
+  if (order.lines.length === 0) return null;
+
+  let status = 'pending';
+  let failureReason = null;
+  let skipReason = null;
+  if (input.skipped.has(`${id}|${date}`)) {
+    status = 'skipped';
+    skipReason = 'skip';
+  } else if (isOnVacation(input.vacationsByCustomer[id] || [], date)) {
+    status = 'skipped';
+    skipReason = 'vacation';
+  } else if (availablePaise != null && availablePaise < order.payable_paise) {
+    status = 'skipped';
+    failureReason = 'insufficient_balance';
+    skipReason = 'insufficient_balance';
+  }
+
+  return { customer, date, status, failure_reason: failureReason, skip_reason: skipReason, ...order };
+}
+
 // Computes (without saving) every stop for `date`.
 // Each stop: { customer, status: 'pending' | 'skipped', failure_reason, skip_reason, lines, totals }
 // Customers with nothing scheduled that day are left out.
 export async function computeOrdersForDate(db, date, { customerIds = null } = {}) {
-  const input = await loadInputs(db, date, customerIds);
+  const input = await loadInputs(db, date, date, customerIds);
   const stops = [];
 
   for (const customer of input.customers) {
     const id = customer.user_id;
-    const intro = input.introByCustomer[id];
-    const order = buildOrderLines({
-      subscriptions: input.subsByCustomer[id] || [],
-      changes: input.changes,
-      addons: input.addonsByCustomer[id] || [],
-      productsById: input.productsById,
-      date,
-      intro: intro && {
-        offerId: intro.offer_id,
-        unitPricePaise: intro.intro_unit_price_paise,
-        category: intro.intro_category,
-        remainingDays: introRemainingDays(intro, intro.days_used),
-      },
+    const stop = buildStop(input, customer, date, {
+      availablePaise: customer.wallet_balance_paise - (input.reservedByCustomer[id] || 0),
+      introDaysUsed: input.introByCustomer[id]?.days_used ?? 0,
     });
-    if (order.lines.length === 0) continue;
-
-    let status = 'pending';
-    let failureReason = null;
-    let skipReason = null;
-    if (input.skipped.has(id)) {
-      status = 'skipped';
-      skipReason = 'skip';
-    } else if (isOnVacation(input.vacationsByCustomer[id] || [], date)) {
-      status = 'skipped';
-      skipReason = 'vacation';
-    } else {
-      const available = customer.wallet_balance_paise - (input.reservedByCustomer[id] || 0);
-      if (available < order.payable_paise) {
-        status = 'skipped';
-        failureReason = 'insufficient_balance';
-        skipReason = 'insufficient_balance';
-      }
-    }
-
-    stops.push({ customer, status, failure_reason: failureReason, skip_reason: skipReason, ...order });
+    if (stop) stops.push(stop);
   }
 
   // Route order: by route, then the stop sequence the admin set.
@@ -138,6 +156,31 @@ export async function computeOrdersForDate(db, date, { customerIds = null } = {}
     String(a.customer.route_id).localeCompare(String(b.customer.route_id))
     || (a.customer.route_sequence ?? 9999) - (b.customer.route_sequence ?? 9999));
   return stops;
+}
+
+// A customer's upcoming days from..to (not yet locked), using the same rules as the lock.
+// The balance is spent day by day, so later days show when the money would run out.
+// With ignoreBalance, every scheduled day is returned as if it were paid for (used to
+// work out how many days the balance covers).
+export async function planCustomerDays(db, customerId, from, to, { ignoreBalance = false } = {}) {
+  const input = await loadInputs(db, from, to, [customerId]);
+  const customer = input.customers[0];
+  if (!customer) return [];
+
+  let available = customer.wallet_balance_paise - (input.reservedByCustomer[customerId] || 0);
+  let introDaysUsed = input.introByCustomer[customerId]?.days_used ?? 0;
+  const days = [];
+
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    const stop = buildStop(input, customer, date, { availablePaise: ignoreBalance ? null : available, introDaysUsed });
+    if (!stop) continue;
+    if (stop.status === 'pending') {
+      available -= stop.payable_paise;
+      if (stop.intro_applied) introDaysUsed += 1;
+    }
+    days.push(stop);
+  }
+  return days;
 }
 
 export async function isLockedInDb(db, date) {
@@ -244,4 +287,14 @@ export async function syncWithClock(now = new Date()) {
   const tomorrowLock = await ensureLocked(tomorrow, now);
   const lockout = await finalizeLockout(today, now);
   return { today, tomorrow, todayLock, tomorrowLock, lockout };
+}
+
+// syncWithClock for request handlers: runs at most once a minute per server process,
+// so busy screens don't repeat the same lock checks on every request.
+let lastSyncKey = null;
+export async function maybeSyncWithClock(now = new Date()) {
+  const key = now.toISOString().slice(0, 16); // one run per minute
+  if (process.env.NODE_ENV !== 'test' && key === lastSyncKey) return null;
+  lastSyncKey = key;
+  return syncWithClock(now);
 }

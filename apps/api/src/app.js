@@ -6,6 +6,9 @@ import { query } from './db.js';
 import { AppError } from './errors.js';
 import { router as authRoutes } from './routes/auth.js';
 import { router as internalRoutes } from './routes/internal.js';
+import { router as catalogRoutes } from './routes/catalog.js';
+import { router as consumerRoutes } from './routes/consumer.js';
+import { router as paymentRoutes } from './routes/payments.js';
 
 function corsOrigin() {
   if (config.ADMIN_ORIGIN === '*') return true;
@@ -21,6 +24,14 @@ export function createApp() {
 
   // Liveness check for the host (Render pings it every few seconds). It deliberately does not
   // touch the database: a bad DB password must not turn into a storm of failed logins.
+  // req.now: the server clock every rule uses. Only automated tests may pin it (X-Test-Now);
+  // in production the header is ignored, so no client can change the time.
+  app.use((req, _res, next) => {
+    const pinned = config.NODE_ENV === 'test' ? req.get('x-test-now') : null;
+    req.now = pinned ? new Date(pinned) : new Date();
+    next();
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ ok: true, time: new Date().toISOString() });
   });
@@ -33,6 +44,9 @@ export function createApp() {
 
   app.use('/auth', authRoutes);
   app.use('/internal', internalRoutes);
+  app.use('/', catalogRoutes);
+  app.use('/me', consumerRoutes);
+  app.use('/', paymentRoutes);
 
   app.use((_req, _res, next) => next(new AppError(404, 'not_found', 'No such endpoint')));
 
