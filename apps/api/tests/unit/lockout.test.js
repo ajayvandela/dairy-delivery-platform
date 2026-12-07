@@ -18,14 +18,31 @@ describe('resolveActionTime: when did the rider really act?', () => {
     expect(r.actionAt.toISOString()).toBe(atIst('2026-12-09', '06:55').toISOString());
   });
 
-  it('falls back to the phone clock corrected by the last known server offset', () => {
+  it('without monotonic time, corrects the phone clock by its error measured at sync', () => {
+    // Phone clock is 5 minutes slow: tap shows 6:50 (really 6:55), sync sent at "7:15" (really 7:20).
     const r = resolveActionTime({
       serverReceivedAt: atIst('2026-12-09', '07:20'),
-      clientRecordedAt: atIst('2026-12-09', '06:50'), // phone was 5 minutes slow
-      clockOffsetMs: 5 * 60 * 1000,
+      clientRecordedAt: atIst('2026-12-09', '06:50'),
+      clientSentAt: atIst('2026-12-09', '07:15'),
     });
-    expect(r.source).toBe('device_clock');
+    expect(r.source).toBe('device_clock_corrected');
     expect(r.actionAt.toISOString()).toBe(atIst('2026-12-09', '06:55').toISOString());
+  });
+
+  it('a wound-back phone clock cancels out: the real tap time is recovered', () => {
+    // Real tap 7:05, sync 7:10. Phone clock set 1 hour back shows 6:05 and 6:10.
+    const r = resolveActionTime({
+      serverReceivedAt: atIst('2026-12-09', '07:10'),
+      clientRecordedAt: atIst('2026-12-09', '06:05'),
+      clientSentAt: atIst('2026-12-09', '06:10'),
+    });
+    expect(r.actionAt.toISOString()).toBe(atIst('2026-12-09', '07:05').toISOString());
+  });
+
+  it('ignores a phone time that has nothing to check it against', () => {
+    const serverReceivedAt = atIst('2026-12-09', '07:10');
+    const r = resolveActionTime({ serverReceivedAt, clientRecordedAt: atIst('2026-12-09', '06:00') });
+    expect(r).toEqual({ actionAt: serverReceivedAt, source: 'server' });
   });
 
   it('never accepts an action time in the future: clamps to when the server received it', () => {

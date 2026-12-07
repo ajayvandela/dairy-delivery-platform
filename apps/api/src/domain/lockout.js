@@ -4,24 +4,26 @@
 //   clientElapsedMs  - milliseconds between the tap and the sync, measured with a monotonic
 //                      clock (performance.now()). Changing the phone's clock does not affect it.
 //   clientRecordedAt - the phone's wall-clock time at the tap (can be wrong or tampered with).
-//   clockOffsetMs    - (server time - phone time) measured at the last successful route fetch.
+//   clientSentAt     - the phone's wall-clock time when it sent the sync request.
 //
 // The server always trusts its own receive time first.
 
-export function resolveActionTime({ serverReceivedAt, clientElapsedMs, clientRecordedAt, clockOffsetMs = 0 }) {
-  let actionAt;
-  let source;
+export function resolveActionTime({ serverReceivedAt, clientElapsedMs, clientRecordedAt, clientSentAt }) {
+  let actionAt = serverReceivedAt;
+  let source = 'server';
 
   if (Number.isFinite(clientElapsedMs) && clientElapsedMs >= 0) {
+    // Best: the phone measured how long ago the tap was with a clock that cannot be changed.
     actionAt = new Date(serverReceivedAt.getTime() - clientElapsedMs);
     source = 'monotonic';
-  } else if (clientRecordedAt) {
-    actionAt = new Date(new Date(clientRecordedAt).getTime() + (Number(clockOffsetMs) || 0));
-    source = 'device_clock';
-  } else {
-    actionAt = serverReceivedAt;
-    source = 'server';
+  } else if (clientRecordedAt && clientSentAt) {
+    // Fallback: correct the phone's tap time by how wrong the phone's clock was at sync time.
+    // A clock that was wound back is wrong by the same amount at both moments, so it cancels out.
+    const phoneClockError = serverReceivedAt.getTime() - new Date(clientSentAt).getTime();
+    actionAt = new Date(new Date(clientRecordedAt).getTime() + phoneClockError);
+    source = 'device_clock_corrected';
   }
+  // A phone time with nothing to check it against is ignored: we use the server time.
 
   // An action cannot have happened after the server received it.
   if (actionAt.getTime() > serverReceivedAt.getTime()) actionAt = serverReceivedAt;
