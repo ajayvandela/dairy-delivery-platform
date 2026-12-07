@@ -12,7 +12,7 @@
 //      reason and do not charge.
 import { withTx } from '../db.js';
 import { resolveActionTime, checkActionTiming } from '../domain/lockout.js';
-import { atIst, lockoutInstantFor } from '../domain/time.js';
+import { atIst, formatDate, lockoutInstantFor } from '../domain/time.js';
 import { getSettings } from './settings.js';
 import { postLedger, rupees } from './wallet.js';
 import { refreshStreak } from './streaks.js';
@@ -153,7 +153,7 @@ async function markDelivered(client, delivery, payload, actionAt, clientRecorded
       type: 'delivery_charge',
       amountPaise: -delivery.payable_paise,
       idempotencyKey: `charge:${delivery.id}`,
-      description: `Delivery on ${delivery.delivery_date}${saved}`,
+      description: `Delivery on ${formatDate(delivery.delivery_date)}${saved}`,
       deliveryId: delivery.id,
       offerId: offerLine?.offer_id ?? null,
     });
