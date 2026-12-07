@@ -274,7 +274,7 @@ export async function getPlan(customerId, now = new Date()) {
     [customerId, today],
   )).rows;
   const addons = (await query(
-    `SELECT a.*, p.name AS product_name, p.unit_label, p.price_paise
+    `SELECT a.*, p.name AS product_name, p.unit_label, p.price_paise, p.category
        FROM addon_orders a JOIN products p ON p.id = a.product_id
       WHERE a.customer_id = $1 AND a.status = 'active' AND a.delivery_date >= $2
       ORDER BY a.delivery_date`,

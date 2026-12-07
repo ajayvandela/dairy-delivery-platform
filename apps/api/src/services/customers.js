@@ -82,6 +82,7 @@ function itemsFromLines(lines, productsById) {
     product_id: l.product_id,
     name: productsById[l.product_id]?.name,
     unit_label: productsById[l.product_id]?.unit_label,
+    category: productsById[l.product_id]?.category,
     quantity: l.quantity,
     line_total_paise: l.line_total_paise,
     discount_paise: l.discount_paise,
@@ -92,7 +93,7 @@ function itemsFromLines(lines, productsById) {
 async function storedDeliveries(customerId, from, to) {
   const rows = (await query(
     `SELECT d.*, coalesce(json_agg(json_build_object(
-              'product_id', i.product_id, 'name', p.name, 'unit_label', p.unit_label, 'quantity', i.quantity,
+              'product_id', i.product_id, 'name', p.name, 'unit_label', p.unit_label, 'category', p.category, 'quantity', i.quantity,
               'line_total_paise', i.line_total_paise, 'discount_paise', i.discount_paise, 'source', i.source))
               FILTER (WHERE i.id IS NOT NULL), '[]') AS items
        FROM deliveries d
@@ -157,6 +158,8 @@ export async function getHome(customerId, now = new Date()) {
   )).rowCount > 0;
 
   return {
+    today,
+    tomorrow,
     profile,
     has_subscription: hasSubscription,
     next_delivery: nextDelivery,
@@ -255,11 +258,11 @@ export async function getWallet(customerId) {
   const profile = await getProfile(customerId);
   const entries = (await query(`${ENTRIES_SQL} ORDER BY w.created_at DESC LIMIT 100`, [customerId])).rows.map(shapeEntry);
   const savings = (await query(
-    `SELECT coalesce(sum(discount_paise), 0) AS from_offers FROM deliveries WHERE customer_id = $1 AND status = 'delivered'`,
+    `SELECT coalesce(sum(discount_paise), 0)::bigint AS from_offers FROM deliveries WHERE customer_id = $1 AND status = 'delivered'`,
     [customerId],
   )).rows[0].from_offers;
   const bonuses = (await query(
-    `SELECT coalesce(sum(amount_paise), 0) AS n FROM wallet_transactions WHERE customer_id = $1 AND type IN ('offer_bonus', 'milestone_reward')`,
+    `SELECT coalesce(sum(amount_paise), 0)::bigint AS n FROM wallet_transactions WHERE customer_id = $1 AND type IN ('offer_bonus', 'milestone_reward')`,
     [customerId],
   )).rows[0].n;
   return { balance_paise: profile.wallet_balance_paise ?? 0, total_saved_paise: savings + bonuses, entries };

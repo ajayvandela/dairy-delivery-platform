@@ -105,7 +105,7 @@ router.get('/pay/:paymentId', async (req, res) => {
     name: 'Worli Dairy',
     description: 'Wallet recharge',
     prefill: { name: p.name, contact: p.phone ? `+91${p.phone}` : undefined },
-    theme: { color: '#1F4E79' },
+    theme: { color: '#1B2A4A' },
   };
   const page = {
     alreadyPaid: p.status === 'paid',
@@ -118,12 +118,12 @@ router.get('/pay/:paymentId', async (req, res) => {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Worli Dairy · Recharge</title>
 <style>
-  body { margin: 0; font-family: -apple-system, Roboto, sans-serif; background: #F5F1E8; color: #1d2733; }
+  body { margin: 0; font-family: -apple-system, Roboto, sans-serif; background: #F3F6FA; color: #16213A; }
   .card { max-width: 420px; margin: 48px auto; background: #fff; border-radius: 16px; padding: 28px 24px; text-align: center; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
-  h1 { font-size: 18px; margin: 0 0 4px; color: #1F4E79; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #1B2A4A; }
   .amount { font-size: 36px; font-weight: 700; margin: 16px 0 4px; }
-  .bonus { color: #2E7D32; font-weight: 600; margin: 0 0 20px; }
-  button { width: 100%; padding: 16px; border: 0; border-radius: 12px; background: #1F4E79; color: #fff; font-size: 17px; font-weight: 600; }
+  .bonus { color: #2F8F5B; font-weight: 600; margin: 0 0 20px; }
+  button { width: 100%; padding: 16px; border: 0; border-radius: 12px; background: #1B2A4A; color: #F3F6FA; font-size: 17px; font-weight: 600; }
   #msg { margin-top: 16px; min-height: 20px; color: #555; }
   .test { margin-top: 18px; font-size: 12px; color: #888; }
 </style></head>

@@ -69,7 +69,7 @@ async function loadInputs(db, from, to, customerIds) {
   );
   // Money already promised to earlier locked-but-not-yet-delivered days.
   const reserved = await db.query(
-    `SELECT customer_id, sum(payable_paise) AS reserved
+    `SELECT customer_id, sum(payable_paise)::bigint AS reserved
        FROM deliveries
       WHERE customer_id = ANY($1) AND status = 'pending' AND delivery_date < $2
       GROUP BY customer_id`,

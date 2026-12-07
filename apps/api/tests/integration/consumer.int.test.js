@@ -167,6 +167,8 @@ describe.skipIf(!hasDb)('consumer API', () => {
       const wallet = await api('get', '/me/wallet');
       expect(wallet.body.balance_paise).toBe(44000);
       expect(wallet.body.entries[0]).toMatchObject({ type: 'delivery_charge', amount_paise: -6000, label: 'Delivery' });
+      // A real number, not a numeric string (SQL sum() of bigint returns numeric).
+      expect(wallet.body.total_saved_paise).toBe(0);
 
       const statement = await api('get', '/me/statement?month=2026-12');
       expect(statement.body).toMatchObject({ opening_balance_paise: 0, closing_balance_paise: 44000, totals: { deliveries_paise: 6000, deliveries_count: 1 } });
