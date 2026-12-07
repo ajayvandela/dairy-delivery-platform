@@ -1,0 +1,32 @@
+# Render blueprint for the API (free tier). Secrets marked sync:false are entered in the Render dashboard.
+services:
+  - type: web
+    name: worli-dairy-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/api
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TICK_SECRET
+        generateValue: true
+      - key: MOCK_OTP
+        value: "123456"
+      - key: ADMIN_ORIGIN
+        value: "*"
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

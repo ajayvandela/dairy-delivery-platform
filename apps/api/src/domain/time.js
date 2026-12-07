@@ -1,0 +1,63 @@
+// All business time runs on IST, whatever the server's or the phone's time zone.
+// Calendar dates are plain 'YYYY-MM-DD' strings meaning "that day in IST".
+// Every function takes `now` as an argument so tests can control the clock.
+import { DateTime } from 'luxon';
+
+export const IST = 'Asia/Kolkata';
+
+// "20:00" or "20:00:00" -> { hour: 20, minute: 0 }
+function parseTime(time) {
+  const [hour, minute] = String(time).split(':').map(Number);
+  return { hour, minute };
+}
+
+// The IST calendar date of an instant.
+export function istDate(now = new Date()) {
+  return DateTime.fromJSDate(now).setZone(IST).toISODate();
+}
+
+export function addDays(date, days) {
+  return DateTime.fromISO(date, { zone: IST }).plus({ days }).toISODate();
+}
+
+// The instant of an IST wall-clock time on an IST date, e.g. atIst('2026-12-08', '20:00').
+export function atIst(date, time) {
+  const { hour, minute } = parseTime(time);
+  return DateTime.fromISO(date, { zone: IST }).set({ hour, minute, second: 0, millisecond: 0 }).toJSDate();
+}
+
+// Orders for a delivery date lock at the cutoff time on the day before.
+export function cutoffInstantFor(deliveryDate, settings) {
+  return atIst(addDays(deliveryDate, -1), settings.order_cutoff_time);
+}
+
+export function isDateLocked(deliveryDate, now, settings) {
+  return now.getTime() >= cutoffInstantFor(deliveryDate, settings).getTime();
+}
+
+// The first delivery date a customer can still change:
+// tomorrow before the cutoff, the day after tomorrow once it has passed.
+export function firstEditableDate(now, settings) {
+  const tomorrow = addDays(istDate(now), 1);
+  return isDateLocked(tomorrow, now, settings) ? addDays(tomorrow, 1) : tomorrow;
+}
+
+// Riders cannot mark deliveries after the lockout time on the delivery date.
+export function lockoutInstantFor(deliveryDate, settings) {
+  return atIst(deliveryDate, settings.rider_lockout_time);
+}
+
+export function isPastLockout(deliveryDate, now, settings) {
+  return now.getTime() >= lockoutInstantFor(deliveryDate, settings).getTime();
+}
+
+// "Wed, 10 Dec": used in messages shown to customers.
+export function formatDate(date) {
+  return DateTime.fromISO(date, { zone: IST }).toFormat('ccc, d LLL');
+}
+
+// "8:00 PM"
+export function formatTime(time) {
+  const { hour, minute } = parseTime(time);
+  return DateTime.fromObject({ hour, minute }, { zone: IST }).toFormat('h:mm a');
+}
