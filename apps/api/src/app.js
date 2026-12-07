@@ -19,9 +19,16 @@ export function createApp() {
   // Keep the raw body: Razorpay webhook signatures are computed over the exact bytes sent.
   app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
 
-  app.get('/health', async (_req, res) => {
-    await query('SELECT 1');
+  // Liveness check for the host (Render pings it every few seconds). It deliberately does not
+  // touch the database: a bad DB password must not turn into a storm of failed logins.
+  app.get('/health', (_req, res) => {
     res.json({ ok: true, time: new Date().toISOString() });
+  });
+
+  // Database check, for humans and the cron job.
+  app.get('/health/db', async (_req, res) => {
+    await query('SELECT 1');
+    res.json({ ok: true, database: 'reachable' });
   });
 
   app.use('/auth', authRoutes);

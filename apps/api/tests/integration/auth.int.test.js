@@ -67,6 +67,7 @@ describe.skipIf(!hasDb)('auth and internal endpoints', () => {
 
   it('health check works and unknown routes are 404', async () => {
     expect((await request(app).get('/health')).body.ok).toBe(true);
+    expect((await request(app).get('/health/db')).body.database).toBe('reachable');
     expect((await request(app).get('/nope')).status).toBe(404);
   });
 });
