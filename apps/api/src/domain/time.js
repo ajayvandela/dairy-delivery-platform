@@ -61,3 +61,15 @@ export function formatTime(time) {
   const { hour, minute } = parseTime(time);
   return DateTime.fromObject({ hour, minute }, { zone: IST }).toFormat('h:mm a');
 }
+
+// When a change made `now` takes effect, and the sentence the app shows about it.
+export function describeChangeTiming(now, settings) {
+  const tomorrow = addDays(istDate(now), 1);
+  const effectiveFrom = firstEditableDate(now, settings);
+  const afterCutoff = effectiveFrom !== tomorrow;
+  const cutoff = formatTime(settings.order_cutoff_time);
+  const message = afterCutoff
+    ? `It's past today's ${cutoff} cutoff, so tomorrow's order is already locked. This change applies from ${formatDate(effectiveFrom)}.`
+    : `This change applies from tomorrow, ${formatDate(effectiveFrom)}.`;
+  return { effectiveFrom, afterCutoff, message };
+}

@@ -8,6 +8,7 @@ import {
   firstEditableDate,
   lockoutInstantFor,
   isPastLockout,
+  describeChangeTiming,
 } from '../../src/domain/time.js';
 
 const settings = { order_cutoff_time: '20:00:00', rider_lockout_time: '07:00:00' };
@@ -69,6 +70,21 @@ describe('order cutoff (8 PM IST the night before)', () => {
     const custom = { ...settings, order_cutoff_time: '21:30' };
     expect(firstEditableDate(ist('2026-12-08', '21:00'), custom)).toBe('2026-12-09');
     expect(firstEditableDate(ist('2026-12-08', '21:30'), custom)).toBe('2026-12-10');
+  });
+});
+
+describe('describeChangeTiming: what the app tells the customer', () => {
+  it('before the cutoff, changes apply from tomorrow', () => {
+    const r = describeChangeTiming(ist('2026-12-08', '19:30'), settings);
+    expect(r).toMatchObject({ effectiveFrom: '2026-12-09', afterCutoff: false });
+    expect(r.message).toBe('This change applies from tomorrow, Wed, 9 Dec.');
+  });
+
+  it('after the cutoff, says clearly that changes apply from the day after tomorrow', () => {
+    const r = describeChangeTiming(ist('2026-12-08', '20:05'), settings);
+    expect(r).toMatchObject({ effectiveFrom: '2026-12-10', afterCutoff: true });
+    expect(r.message).toContain('past today\'s 8:00 PM cutoff');
+    expect(r.message).toContain('Thu, 10 Dec');
   });
 });
 
