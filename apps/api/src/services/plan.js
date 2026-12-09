@@ -8,20 +8,16 @@
 //     409 date_locked plus the next open date, so the app can ask "skip Thu instead?"
 //     rather than silently skipping a different day.
 import { query, withTx } from '../db.js';
-import { addDays, describeChangeTiming, formatDate, formatTime, istDate, isDateLocked } from '../domain/time.js';
+import { addDays, formatDate, formatTime, istDate } from '../domain/time.js';
 import { quantityOn } from '../domain/schedule.js';
 import { canUseOffer } from '../domain/offers.js';
 import { badRequest, conflict, notFound } from '../errors.js';
-import { getSettings } from './settings.js';
-import { planCustomerDays } from './orders.js';
+import { changeTiming, planCustomerDays } from './orders.js';
 import { loadOffers, loadCustomerOfferCtx, redeemOffer } from './offers.js';
 
 const MAX_VACATION_DAYS = 90;
 
-async function timing(now) {
-  const settings = await getSettings();
-  return { settings, ...describeChangeTiming(now, settings) };
-}
+const timing = (now) => changeTiming(now);
 
 function dateLocked(date, settings, nextOpen) {
   return conflict(
@@ -134,7 +130,8 @@ export async function cancelSubscription(customerId, subscriptionId, now = new D
 
 function resolveOneDay(requested, now, t) {
   const date = requested || addDays(istDate(now), 1);
-  if (date <= istDate(now) || isDateLocked(date, now, t.settings)) throw dateLocked(date, t.settings, t.effectiveFrom);
+  // effectiveFrom is the first open date (today and a locked tomorrow are before it).
+  if (date < t.effectiveFrom) throw dateLocked(date, t.settings, t.effectiveFrom);
   return date;
 }
 

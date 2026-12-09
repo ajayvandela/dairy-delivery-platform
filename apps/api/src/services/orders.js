@@ -11,7 +11,7 @@ import { query, withTx } from '../db.js';
 import { buildOrderLines } from '../domain/pricing.js';
 import { isOnVacation } from '../domain/schedule.js';
 import { introRemainingDays } from '../domain/offers.js';
-import { addDays, isDateLocked, isPastLockout, istDate } from '../domain/time.js';
+import { addDays, describeChangeTiming, isDateLocked, isPastLockout, istDate } from '../domain/time.js';
 import { getSettings } from './settings.js';
 import { notify } from './notifications.js';
 import { rupees } from './wallet.js';
@@ -186,6 +186,14 @@ export async function planCustomerDays(db, customerId, from, to, { ignoreBalance
 export async function isLockedInDb(db, date) {
   const { rowCount } = await db.query('SELECT 1 FROM daily_order_locks WHERE delivery_date = $1', [date]);
   return rowCount > 0;
+}
+
+// When a customer's change made `now` takes effect. Uses the clock and, in case the admin
+// moved the cutoff later, whether tomorrow is already frozen in the database.
+export async function changeTiming(now = new Date()) {
+  const settings = await getSettings();
+  const tomorrowLocked = await isLockedInDb({ query }, addDays(istDate(now), 1));
+  return { settings, ...describeChangeTiming(now, settings, { tomorrowLocked }) };
 }
 
 // Freezes the orders for `date` once its cutoff has passed. Safe to call any number of times,
