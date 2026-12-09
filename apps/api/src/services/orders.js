@@ -277,6 +277,20 @@ export async function finalizeLockout(date, now = new Date()) {
   });
 }
 
+// If the admin moves the lockout later (say 07:00 -> 09:00) after today's stops were already
+// closed as "missed delivery window", those stops are open again until the new lockout.
+// Only auto-closed stops reopen: anything a rider marked stays as it is.
+export async function reopenIfLockoutMoved(date, now = new Date()) {
+  const settings = await getSettings();
+  if (isPastLockout(date, now, settings)) return { reopened: 0 };
+  const { rowCount } = await query(
+    `UPDATE deliveries SET status = 'pending', failure_reason = NULL
+      WHERE delivery_date = $1 AND status = 'not_delivered' AND failure_reason = 'missed_delivery_window'`,
+    [date],
+  );
+  return { reopened: rowCount };
+}
+
 // Brings stored data up to date with the clock: locks today (if missed) and tomorrow
 // (once past the cutoff), and closes today's stops after the lockout. Called by the
 // cron tick and lazily before reads, so correctness never depends on the cron alone.
@@ -285,8 +299,9 @@ export async function syncWithClock(now = new Date()) {
   const tomorrow = addDays(today, 1);
   const todayLock = await ensureLocked(today, now);
   const tomorrowLock = await ensureLocked(tomorrow, now);
+  const reopen = await reopenIfLockoutMoved(today, now);
   const lockout = await finalizeLockout(today, now);
-  return { today, tomorrow, todayLock, tomorrowLock, lockout };
+  return { today, tomorrow, todayLock, tomorrowLock, reopen, lockout };
 }
 
 // syncWithClock for request handlers: runs at most once a minute per server process,
