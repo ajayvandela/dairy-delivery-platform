@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts, BricolageGrotesque_400Regular, BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold,
@@ -40,21 +41,25 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.milk } }}>
-          <Stack.Screen name="subscribe" options={pushed('Add a product')} />
-          <Stack.Screen name="subscription/[id]" options={pushed('Subscription')} />
-          <Stack.Screen name="vacation" options={pushed('Plan a vacation')} />
-          <Stack.Screen name="addon" options={pushed('Extra for one day')} />
-          <Stack.Screen name="recharge" options={pushed('Recharge wallet')} />
-          <Stack.Screen name="checkout" options={pushed('Pay securely')} />
-          <Stack.Screen name="statement" options={pushed('Monthly statement')} />
-          <Stack.Screen name="notifications" options={pushed('Notifications')} />
-          <Stack.Screen name="rewards" options={pushed('Streak and rewards')} />
-          <Stack.Screen name="edit-address" options={pushed('Address and instructions')} />
-        </Stack>
-      </QueryClientProvider>
+      {/* Android draws edge-to-edge, so the OS no longer shrinks the screen for the keyboard.
+          KeyboardProvider tracks the keyboard so screens can keep inputs visible. */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.milk } }}>
+            <Stack.Screen name="subscribe" options={pushed('Add a product')} />
+            <Stack.Screen name="subscription/[id]" options={pushed('Subscription')} />
+            <Stack.Screen name="vacation" options={pushed('Plan a vacation')} />
+            <Stack.Screen name="addon" options={pushed('Extra for one day')} />
+            <Stack.Screen name="recharge" options={pushed('Recharge wallet')} />
+            <Stack.Screen name="checkout" options={pushed('Pay securely')} />
+            <Stack.Screen name="statement" options={pushed('Monthly statement')} />
+            <Stack.Screen name="notifications" options={pushed('Notifications')} />
+            <Stack.Screen name="rewards" options={pushed('Streak and rewards')} />
+            <Stack.Screen name="edit-address" options={pushed('Address and instructions')} />
+          </Stack>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

@@ -1,9 +1,10 @@
 // Shared building blocks. Kept deliberately small: text, buttons, fields, banners, states.
 import { useState } from 'react';
 import {
-  ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { colors, radius, space, type } from '../theme';
 
 export function T({ variant = 'body', color = colors.text, style, ...props }) {
@@ -11,16 +12,19 @@ export function T({ variant = 'body', color = colors.text, style, ...props }) {
 }
 
 // A scrolling screen with pull-to-refresh. `edges` controls safe-area padding.
+// It is keyboard-aware: when a field is focused, the screen scrolls so the field
+// (plus bottomOffset of breathing room) stays above the keyboard.
 export function Screen({ children, onRefresh, refreshing = false, edges = ['top'], contentStyle, background = colors.milk }) {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: background }} edges={edges}>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={space.xl}
         contentContainerStyle={[{ padding: space.lg, paddingBottom: space.xxl * 2 }, contentStyle]}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} /> : undefined}
       >
         {children}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

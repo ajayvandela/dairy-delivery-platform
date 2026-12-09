@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { api } from '../lib/api';
@@ -34,7 +35,8 @@ export default function Login() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.ink }}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* "padding" on both platforms: the sheet with the phone field moves up above the keyboard. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={styles.top}>
             <View style={styles.bottles}>
               <Bottle size={64} />
