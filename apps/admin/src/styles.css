@@ -1,0 +1,16 @@
+body { background: #F3F6FA; color: #16213A; }
+
+/* Every number that matters (rupees, counts, rates) uses the display face with even digits. */
+.num { font-family: "Bricolage Grotesque", sans-serif; font-variant-numeric: tabular-nums; }
+
+.panel { background: #fff; border: 1px solid #DCE3EC; border-radius: 16px; }
+
+/* The demand sheet's state: a live sheet is marked with a marigold edge, a locked one is inked. */
+.sheet-live { border-left: 6px solid #F2A93B; }
+.sheet-locked { border-left: 6px solid #1B2A4A; }
+
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: #2F8F5B; display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .pulse { animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+}
