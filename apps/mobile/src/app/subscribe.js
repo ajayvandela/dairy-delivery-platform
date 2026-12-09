@@ -3,8 +3,9 @@ import { Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../lib/api';
 import { useOffers, usePlan, useProducts, useRefreshPlanData } from '../lib/queries';
-import { WEEKDAYS, rupees } from '../lib/format';
+import { WEEKDAYS, dayLabel, rupees } from '../lib/format';
 import { ProductPicker } from '../components/ProductPicker';
+import { DayPicker } from '../components/DayPicker';
 import { Banner, Button, Chips, ErrorState, Loading, Screen, Section, Stepper, T } from '../components/ui';
 import { colors, space } from '../theme';
 
@@ -24,6 +25,7 @@ export default function Subscribe() {
   const [quantity, setQuantity] = useState(1);
   const [frequency, setFrequency] = useState('daily');
   const [weekdays, setWeekdays] = useState([1, 2, 3, 4, 5, 6]);
+  const [startDate, setStartDate] = useState(null); // null = the first open day
   const [saving, setSaving] = useState(false);
 
   if (products.isPending || plan.isPending) return <Screen edges={[]}><Loading /></Screen>;
@@ -34,13 +36,16 @@ export default function Subscribe() {
   const intro = offers.data?.intro;
   const introApplies = intro && !intro.joined && product?.category === intro.category;
   const perDelivery = product ? product.price_paise * quantity : 0;
+  // The strip starts at the first day that isn't locked yet; the server re-checks it.
+  const firstOpen = plan.data.cutoff.first_editable_date;
+  const start = startDate ?? firstOpen;
 
   async function save() {
     setSaving(true);
     try {
       const r = await api('/me/subscriptions', {
         method: 'POST',
-        body: { product_id: productId, quantity, frequency, weekdays: frequency === 'weekdays' ? weekdays : undefined },
+        body: { product_id: productId, quantity, frequency, weekdays: frequency === 'weekdays' ? weekdays : undefined, start_date: start },
       });
       await refresh();
       Alert.alert(
@@ -75,6 +80,14 @@ export default function Subscribe() {
               </View>
             ) : null}
           </Section>
+          <Section title="Starting from">
+            <DayPicker from={firstOpen} count={30} value={start} onChange={setStartDate} />
+            {plan.data.cutoff.after_cutoff ? (
+              <T variant="small" color={colors.slate} style={{ marginTop: space.sm }}>
+                Tomorrow is already locked, so the earliest start is {plan.data.cutoff.first_editable_label}.
+              </T>
+            ) : null}
+          </Section>
 
           {introApplies ? (
             <Banner tone="success" title={intro.name}>
@@ -86,7 +99,7 @@ export default function Subscribe() {
           <View style={{ marginTop: space.xl }}>
             <T variant="subheading">{rupees(perDelivery)} per delivery</T>
             <T variant="small" color={colors.slate} style={{ marginTop: 2 }}>
-              Paid from your wallet on each delivered day. Starts {plan.data.cutoff.first_editable_label}.
+              Paid from your wallet on each delivered day. Starts {dayLabel(start)}.
             </T>
           </View>
           <Button

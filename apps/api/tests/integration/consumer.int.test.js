@@ -122,6 +122,21 @@ describe.skipIf(!hasDb)('consumer API', () => {
       expect(stop.payable_paise).toBe(200); // 2 × ₹1
     });
 
+    it('starts on the chosen date; a date before the first open day moves to it, and says why', async () => {
+      await query('DELETE FROM subscriptions');
+      const later = await api('post', '/me/subscriptions', AFTER_CUTOFF)
+        .send({ product_id: w.milk.id, quantity: 1, frequency: 'daily', start_date: '2026-12-14' });
+      expect(later.status).toBe(201);
+      expect(later.body).toMatchObject({ effectiveFrom: '2026-12-14', message: 'Your subscription starts Mon, 14 Dec.' });
+
+      // Tomorrow is locked after 8 PM, so a start of tomorrow moves to the day after.
+      const early = await api('post', '/me/subscriptions', AFTER_CUTOFF)
+        .send({ product_id: w.curd.id, quantity: 1, frequency: 'daily', start_date: TOMORROW });
+      expect(early.status).toBe(201);
+      expect(early.body.effectiveFrom).toBe(DAY_AFTER);
+      expect(early.body.message).toMatch(/cutoff/);
+    });
+
     it('refuses a second subscription to the same product', async () => {
       const res = await api('post', '/me/subscriptions').send({ product_id: w.milk.id, quantity: 1, frequency: 'daily' });
       expect(res.status).toBe(409);
