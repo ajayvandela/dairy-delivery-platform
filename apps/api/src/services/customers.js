@@ -150,6 +150,30 @@ export async function getHome(customerId, now = new Date()) {
   )).rows;
   const earnedDays = new Set(earned.map((e) => e.streak_days));
   const next = milestones.find((m) => !earnedDays.has(m.streak_days));
+  const currentStreak = profile.current_streak ?? 0;
+
+  // Streak at risk: the next day that is not locked yet will be skipped for low balance
+  // when it locks (money already promised to locked days is set aside first), and a
+  // low-balance skip resets the streak.
+  const nextOpenDay = planned.find((d) => d.status === 'pending' && d.payable_paise > 0);
+  const lockedCost = upcomingStored.reduce((sum, d) => sum + Number(d.payable_paise), 0);
+  const atRisk = Boolean(currentStreak > 0 && nextOpenDay
+    && (profile.wallet_balance_paise ?? 0) - lockedCost < nextOpenDay.payable_paise);
+  let atRiskMessage = null;
+  if (atRisk) {
+    const cutoffDate = addDays(nextOpenDay.date, -1);
+    const when = cutoffDate === today ? 'tonight' : `on ${formatDate(cutoffDate)}`;
+    atRiskMessage = `Recharge before ${formatTime(settings.order_cutoff_time)} ${when} to keep your ${currentStreak}-day streak. `
+      + `Your balance can't pay for ${formatDate(nextOpenDay.date)} (${rupees(nextOpenDay.payable_paise)}), and a missed payment resets it.`;
+  }
+
+  // A milestone the customer hasn't seen yet: shown as a celebration card until dismissed.
+  const celebration = (await query(
+    `SELECT id, title, body, created_at FROM notifications
+      WHERE user_id = $1 AND type = 'milestone' AND read_at IS NULL
+      ORDER BY created_at DESC LIMIT 1`,
+    [customerId],
+  )).rows[0] ?? null;
 
   const unread = (await query('SELECT count(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [customerId])).rows[0].n;
   const hasSubscription = (await query(
@@ -175,11 +199,14 @@ export async function getHome(customerId, now = new Date()) {
         : null,
     },
     streak: {
-      current: profile.current_streak ?? 0,
+      current: currentStreak,
       longest: profile.longest_streak ?? 0,
       badges: earned,
-      next_milestone: next ? { name: next.name, streak_days: next.streak_days, badge_icon: next.badge_icon, reward_paise: next.reward_paise, remaining: Math.max(0, next.streak_days - (profile.current_streak ?? 0)) } : null,
+      next_milestone: next ? { name: next.name, streak_days: next.streak_days, badge_icon: next.badge_icon, reward_paise: Number(next.reward_paise), remaining: Math.max(0, next.streak_days - currentStreak) } : null,
+      at_risk: atRisk,
+      at_risk_message: atRiskMessage,
     },
+    celebration,
     cutoff: {
       time: formatTime(settings.order_cutoff_time),
       next_cutoff_at: cutoffInstantFor(t.effectiveFrom, settings).toISOString(),
@@ -337,6 +364,14 @@ export async function getNotifications(userId) {
   return (await query('SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50', [userId])).rows;
 }
 
-export async function markNotificationsRead(userId) {
-  await query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [userId]);
+// Marks the given notifications read, or all of them when ids is empty.
+export async function markNotificationsRead(userId, ids = []) {
+  if (ids.length) {
+    await query(
+      'UPDATE notifications SET read_at = now() WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL',
+      [userId, ids],
+    );
+  } else {
+    await query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [userId]);
+  }
 }

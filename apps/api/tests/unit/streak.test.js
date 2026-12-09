@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeStreak, milestonesReached } from '../../src/domain/streak.js';
+import { computeStreak, milestonesReached, streakEffect } from '../../src/domain/streak.js';
 
 const d = (date, status, failure_reason = null) => ({ delivery_date: date, status, failure_reason });
 
@@ -80,5 +80,17 @@ describe('milestonesReached', () => {
 
   it('ignores inactive milestones', () => {
     expect(milestonesReached(100, milestones, ['m7', 'm30'])).toEqual([]);
+  });
+});
+
+describe('streakEffect', () => {
+  it('labels each kind of day the way computeStreak treats it', () => {
+    expect(streakEffect(d('2026-12-01', 'delivered'))).toBe('counts');
+    expect(streakEffect(d('2026-12-01', 'pending'))).toBe('pending');
+    expect(streakEffect(d('2026-12-01', 'skipped'))).toBe('pauses');
+    expect(streakEffect(d('2026-12-01', 'skipped', 'insufficient_balance'))).toBe('resets');
+    expect(streakEffect(d('2026-12-01', 'not_delivered', 'gate_locked'))).toBe('resets');
+    expect(streakEffect(d('2026-12-01', 'not_delivered', 'missed_delivery_window'))).toBe('pauses');
+    expect(streakEffect(d('2026-12-01', 'not_delivered', 'address_not_found'))).toBe('pauses');
   });
 });

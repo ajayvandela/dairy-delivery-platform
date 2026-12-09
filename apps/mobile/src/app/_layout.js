@@ -51,6 +51,7 @@ export default function RootLayout() {
           <Stack.Screen name="checkout" options={pushed('Pay securely')} />
           <Stack.Screen name="statement" options={pushed('Monthly statement')} />
           <Stack.Screen name="notifications" options={pushed('Notifications')} />
+          <Stack.Screen name="rewards" options={pushed('Streak and rewards')} />
           <Stack.Screen name="edit-address" options={pushed('Address and instructions')} />
         </Stack>
       </QueryClientProvider>

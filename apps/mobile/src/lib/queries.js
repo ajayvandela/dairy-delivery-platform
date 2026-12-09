@@ -13,6 +13,7 @@ export const keys = {
   statement: (month) => ['statement', month],
   notifications: ['notifications'],
   profile: ['profile'],
+  rewards: ['rewards'],
 };
 
 export const useHome = () => useQuery({ queryKey: keys.home, queryFn: () => api('/me/home') });
@@ -25,9 +26,10 @@ export const useWallet = () => useQuery({ queryKey: keys.wallet, queryFn: () => 
 export const useOffers = () => useQuery({ queryKey: keys.offers, queryFn: () => api('/me/offers') });
 export const useStatement = (month) => useQuery({ queryKey: keys.statement(month ?? 'current'), queryFn: () => api(`/me/statement${monthQuery(month)}`) });
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: () => api('/me/notifications') });
+export const useRewards = () => useQuery({ queryKey: keys.rewards, queryFn: () => api('/me/rewards') });
 export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: () => api('/me/profile') });
 
 export function useRefreshPlanData() {
   const qc = useQueryClient();
-  return () => Promise.all(['home', 'plan', 'calendar', 'wallet', 'offers', 'profile'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  return () => Promise.all(['home', 'plan', 'calendar', 'wallet', 'offers', 'profile', 'rewards'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 }

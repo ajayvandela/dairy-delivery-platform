@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'node:crypto';
 import { hasDb, resetDb, closeDb, basicWorld, createRider, createRoute, balance } from './helpers.js';
-import { query } from '../../src/db.js';
+import { query, withTx } from '../../src/db.js';
+import { refreshStreak } from '../../src/services/streaks.js';
 import { createApp } from '../../src/app.js';
 import { signToken } from '../../src/middleware/auth.js';
 import { computeOrdersForDate, ensureLocked } from '../../src/services/orders.js';
@@ -239,6 +240,79 @@ describe.skipIf(!hasDb)('consumer API', () => {
       expect(res.text).toContain(process.env.RAZORPAY_KEY_ID);
       expect(res.text).toContain(p.razorpay_order_id);
       expect(res.text).not.toContain(process.env.RAZORPAY_KEY_SECRET);
+    });
+  });
+  describe('streak and rewards', () => {
+    const addMilestone = async (days, rewardPaise) => (await query(
+      `INSERT INTO milestones (code, name, streak_days, reward_type, reward_paise, badge_icon)
+       VALUES ($1, $2, $3, 'wallet_credit', $4, '🥉') RETURNING *`,
+      [`streak_${days}`, `${days}-Day Streak`, days, rewardPaise],
+    )).rows[0];
+    const pastDay = (date, status, failureReason = null) => query(
+      `INSERT INTO deliveries (delivery_date, customer_id, route_id, rider_id, status, failure_reason)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [date, w.customer.id, w.route.id, w.rider.id, status, failureReason],
+    );
+
+    it('the rewards screen explains each recent day and which milestones are earned', async () => {
+      await addMilestone(2, 2000);
+      await addMilestone(30, 4500);
+      await pastDay('2026-12-03', 'delivered');
+      await pastDay('2026-12-04', 'not_delivered', 'gate_locked');
+      await pastDay('2026-12-05', 'delivered');
+      await query(
+        `INSERT INTO vacation_pauses (customer_id, start_date, end_date) VALUES ($1, '2026-12-06', '2026-12-06')`,
+        [w.customer.id],
+      );
+      await pastDay('2026-12-06', 'skipped');
+      await pastDay('2026-12-07', 'delivered');
+      await withTx((client) => refreshStreak(client, w.customer.id));
+
+      const res = await api('get', '/me/rewards');
+      expect(res.status).toBe(200);
+      expect(res.body.streak).toEqual({ current: 2, longest: 2 });
+      expect(res.body.history.map((d) => [d.date, d.effect, d.reason])).toEqual([
+        // Today (8 Dec) locked lazily and was past the 7 AM lockout: our miss, so it pauses.
+        ['2026-12-08', 'pauses', 'Rider missed the delivery window'],
+        ['2026-12-07', 'counts', 'Delivered'],
+        ['2026-12-06', 'pauses', 'On vacation'],
+        ['2026-12-05', 'counts', 'Delivered'],
+        ['2026-12-04', 'resets', 'Gate locked'],
+        ['2026-12-03', 'counts', 'Delivered'],
+      ]);
+      expect(res.body.milestones.map((m) => [m.streak_days, m.earned, m.remaining])).toEqual([[2, true, 0], [30, false, 28]]);
+      expect(res.body.rewards_earned_paise).toBe(2000);
+    });
+
+    it('a new milestone shows as a celebration on home until it is dismissed', async () => {
+      await addMilestone(1, 1000);
+      await query(`INSERT INTO notifications (user_id, type, title, body) VALUES ($1, 'info', 'Other', 'Other news')`, [w.customer.id]);
+      await pastDay('2026-12-07', 'delivered');
+      await withTx((client) => refreshStreak(client, w.customer.id));
+
+      const home = await api('get', '/me/home');
+      expect(home.body.celebration).toMatchObject({ title: '🥉 1-Day Streak!' });
+
+      await api('post', '/me/notifications/read').send({ ids: [home.body.celebration.id] }).expect(200);
+      const after = await api('get', '/me/home');
+      expect(after.body.celebration).toBeNull();
+      // Only the celebration was marked read; the other notification is still unread.
+      const list = (await api('get', '/me/notifications')).body.notifications;
+      expect(list.find((n) => n.title === 'Other').read_at).toBeNull();
+    });
+
+    it('warns that the streak is at risk when the balance cannot pay for the next open day', async () => {
+      await query('UPDATE customers SET current_streak = 5, wallet_balance_paise = 1000 WHERE user_id = $1', [w.customer.id]);
+      const low = (await api('get', '/me/home')).body.streak;
+      expect(low.at_risk).toBe(true);
+      expect(low.at_risk_message).toMatch(/before 8:00 PM tonight to keep your 5-day streak/i);
+
+      await query('UPDATE customers SET wallet_balance_paise = 50000 WHERE user_id = $1', [w.customer.id]);
+      expect((await api('get', '/me/home')).body.streak.at_risk).toBe(false);
+
+      // No streak to lose: no streak warning (the low-balance banner still covers it).
+      await query('UPDATE customers SET current_streak = 0, wallet_balance_paise = 1000 WHERE user_id = $1', [w.customer.id]);
+      expect((await api('get', '/me/home')).body.streak.at_risk).toBe(false);
     });
   });
 });
