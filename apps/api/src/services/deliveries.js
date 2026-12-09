@@ -21,6 +21,7 @@ import { DateTime } from 'luxon';
 
 export const RIDER_FAILURE_REASONS = ['customer_unavailable', 'gate_locked', 'address_not_found'];
 const ACTION_TYPES = ['mark_delivered', 'mark_not_delivered'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const REASON_TEXT = {
   customer_unavailable: 'you were unavailable',
@@ -33,7 +34,8 @@ export async function applyRiderAction(riderId, action, now = new Date()) {
   const payload = action.payload || {};
   const reject = (reason, extra = {}) => ({ client_action_id: actionId, result: 'rejected', reason, ...extra });
 
-  if (!actionId || !deliveryId) return reject('invalid_action');
+  // Checked here, so one malformed action in a batch is rejected alone instead of failing the batch.
+  if (!UUID.test(String(actionId)) || !UUID.test(String(deliveryId))) return reject('invalid_action');
   if (!ACTION_TYPES.includes(type)) return reject('invalid_action');
 
   const settings = await getSettings();
