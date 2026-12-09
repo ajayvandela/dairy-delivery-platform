@@ -79,7 +79,8 @@ export async function createSubscription(customerId, input, now = new Date()) {
       }
     }
 
-    const message = shifted || t.afterCutoff
+    // Explain the cutoff only when it actually moved the start; a chosen later date is kept as is.
+    const message = shifted || (!input.start_date && t.afterCutoff)
       ? `${t.message.replace('This change applies', 'Your subscription starts')}`
       : `Your subscription starts ${formatDate(startDate)}.`;
     return { subscription: sub, effectiveFrom: startDate, message, introOffer };
