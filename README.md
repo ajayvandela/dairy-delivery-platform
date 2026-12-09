@@ -8,7 +8,7 @@ A milk-subscription system with three roles on one hosted backend:
 
 | | Link |
 |---|---|
-| Android APK | _added after the EAS build finishes_ |
+| Android APK | https://expo.dev/artifacts/eas/PscetIl6XfBsGuCJS0YG7G2ZdE9ckHFCddh6mail5Jk.apk |
 | Admin panel | https://dairy-delivery-platform.vercel.app |
 | API (Render) | https://worli-dairy-api-1u9h.onrender.com/health |
 
