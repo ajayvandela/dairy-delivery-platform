@@ -2,13 +2,13 @@
 import { DateTime } from 'luxon';
 import { query, withTx } from '../db.js';
 import {
-  IST, addDays, cutoffInstantFor, describeChangeTiming, formatDate, formatTime, istDate, lockoutInstantFor,
+  IST, addDays, cutoffInstantFor, formatDate, formatTime, istDate, lockoutInstantFor,
 } from '../domain/time.js';
 import { daysCovered } from '../domain/wallet.js';
 import { canUseOffer, introRemainingDays } from '../domain/offers.js';
 import { badRequest, notFound } from '../errors.js';
 import { getSettings } from './settings.js';
-import { planCustomerDays } from './orders.js';
+import { changeTiming, planCustomerDays } from './orders.js';
 import { loadOffers, loadCustomerOfferCtx } from './offers.js';
 import { rupees } from './wallet.js';
 
@@ -111,7 +111,7 @@ export async function getHome(customerId, now = new Date()) {
   const profile = await getProfile(customerId);
   const today = istDate(now);
   const tomorrow = addDays(today, 1);
-  const t = describeChangeTiming(now, settings);
+  const t = await changeTiming(now);
   const products = Object.fromEntries((await query('SELECT * FROM products')).rows.map((p) => [p.id, p]));
 
   // Days already locked (today, maybe tomorrow) come from stored rows; later days are planned live.
@@ -199,7 +199,7 @@ export async function getCalendar(customerId, month, now = new Date()) {
   const settings = await getSettings();
   const first = `${month}-01`;
   const last = DateTime.fromISO(first, { zone: IST }).endOf('month').toISODate();
-  const t = describeChangeTiming(now, settings);
+  const t = await changeTiming(now);
 
   const days = (await storedDeliveries(customerId, first, last)).map((d) => ({
     date: d.delivery_date,

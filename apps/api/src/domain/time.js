@@ -37,9 +37,11 @@ export function isDateLocked(deliveryDate, now, settings) {
 
 // The first delivery date a customer can still change:
 // tomorrow before the cutoff, the day after tomorrow once it has passed.
-export function firstEditableDate(now, settings) {
+// tomorrowLocked: tomorrow's orders are already frozen in the database. That wins over the
+// clock, e.g. when the admin moves the cutoff later after tomorrow was already locked.
+export function firstEditableDate(now, settings, { tomorrowLocked = false } = {}) {
   const tomorrow = addDays(istDate(now), 1);
-  return isDateLocked(tomorrow, now, settings) ? addDays(tomorrow, 1) : tomorrow;
+  return tomorrowLocked || isDateLocked(tomorrow, now, settings) ? addDays(tomorrow, 1) : tomorrow;
 }
 
 // Riders cannot mark deliveries after the lockout time on the delivery date.
@@ -63,9 +65,9 @@ export function formatTime(time) {
 }
 
 // When a change made `now` takes effect, and the sentence the app shows about it.
-export function describeChangeTiming(now, settings) {
+export function describeChangeTiming(now, settings, { tomorrowLocked = false } = {}) {
   const tomorrow = addDays(istDate(now), 1);
-  const effectiveFrom = firstEditableDate(now, settings);
+  const effectiveFrom = firstEditableDate(now, settings, { tomorrowLocked });
   const afterCutoff = effectiveFrom !== tomorrow;
   const cutoff = formatTime(settings.order_cutoff_time);
   const message = afterCutoff

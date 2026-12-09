@@ -71,6 +71,13 @@ describe('order cutoff (8 PM IST the night before)', () => {
     expect(firstEditableDate(ist('2026-12-08', '21:00'), custom)).toBe('2026-12-09');
     expect(firstEditableDate(ist('2026-12-08', '21:30'), custom)).toBe('2026-12-10');
   });
+
+  it('a tomorrow already frozen in the database stays locked, even if the cutoff moved later', () => {
+    const later = { ...settings, order_cutoff_time: '22:00' };
+    const at2030 = ist('2026-12-08', '20:30');
+    expect(firstEditableDate(at2030, later)).toBe('2026-12-09'); // by the clock alone: still open
+    expect(firstEditableDate(at2030, later, { tomorrowLocked: true })).toBe('2026-12-10');
+  });
 });
 
 describe('describeChangeTiming: what the app tells the customer', () => {

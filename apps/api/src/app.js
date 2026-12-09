@@ -10,6 +10,7 @@ import { router as catalogRoutes } from './routes/catalog.js';
 import { router as consumerRoutes } from './routes/consumer.js';
 import { router as paymentRoutes } from './routes/payments.js';
 import { router as riderRoutes } from './routes/rider.js';
+import { router as adminRoutes } from './routes/admin.js';
 
 function corsOrigin() {
   if (config.ADMIN_ORIGIN === '*') return true;
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/me', consumerRoutes);
   app.use('/', paymentRoutes);
   app.use('/rider', riderRoutes);
+  app.use('/admin', adminRoutes);
 
   app.use((_req, _res, next) => next(new AppError(404, 'not_found', 'No such endpoint')));
 
