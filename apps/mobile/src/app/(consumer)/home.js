@@ -1,11 +1,13 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useHome, useOffers, useRefreshPlanData } from '../../lib/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+import { keys, useHome, useOffers, useRefreshPlanData } from '../../lib/queries';
 import { skipDay, undoSkip } from '../../lib/actions';
 import { rupees } from '../../lib/format';
 import { TomorrowBlock } from '../../components/TomorrowBlock';
-import { Banner, Button, ErrorState, Loading, Screen, Section, T } from '../../components/ui';
+import { Banner, Button, ErrorState, LinkText, Loading, Screen, Section, T } from '../../components/ui';
 import { colors, radius, space } from '../../theme';
 
 function greeting(name) {
@@ -19,6 +21,13 @@ export default function Home() {
   const home = useHome();
   const offers = useOffers();
   const refresh = useRefreshPlanData();
+  const qc = useQueryClient();
+
+  // "Got it" marks only this milestone notification read, so the card goes away.
+  const dismissCelebration = async (id) => {
+    await api('/me/notifications/read', { method: 'POST', body: { ids: [id] } }).catch(() => {});
+    qc.invalidateQueries({ queryKey: keys.home });
+  };
 
   if (home.isPending) return <Screen><Loading /></Screen>;
   if (home.isError) return <Screen><ErrorState error={home.error} onRetry={home.refetch} /></Screen>;
@@ -34,6 +43,17 @@ export default function Home() {
           {h.unread_notifications > 0 ? <View style={styles.dot} /> : null}
         </Pressable>
       </View>
+
+      {h.celebration ? (
+        <View style={styles.celebration} accessibilityRole="alert">
+          <T variant="heading" color={colors.onInk}>{h.celebration.title}</T>
+          <T color={colors.onInkMuted} style={{ marginTop: space.xs }}>{h.celebration.body}</T>
+          <View style={styles.celebrationActions}>
+            <Button title="See rewards" variant="primary" small onPress={() => router.push('/rewards')} />
+            <LinkText title="Got it" color={colors.onInk} onPress={() => dismissCelebration(h.celebration.id)} />
+          </View>
+        </View>
+      ) : null}
 
       <TomorrowBlock
         home={h}
@@ -53,13 +73,18 @@ export default function Home() {
         </Banner>
       ) : null}
 
-      {h.wallet.low_balance ? (
+      {/* Losing a streak is the sharper message, so it replaces the plain low-balance one. */}
+      {h.streak.at_risk ? (
+        <Banner tone="error" title={`Your ${h.streak.current}-day streak is at risk`} action={<Button title="Recharge now" variant="primary" small onPress={() => router.push('/recharge')} />}>
+          {h.streak.at_risk_message}
+        </Banner>
+      ) : h.wallet.low_balance ? (
         <Banner tone="warning" title="Low balance" action={<Button title="Recharge now" variant="primary" small onPress={() => router.push('/recharge')} />}>
           {h.wallet.warning}
         </Banner>
       ) : null}
 
-      <Section title="Your streak">
+      <Section title="Your streak" action={<LinkText title="Rewards" onPress={() => router.push('/rewards')} />}>
         <View style={styles.streakRow}>
           <T style={styles.streakNumber}>{h.streak.current}</T>
           <View style={{ flex: 1 }}>
@@ -122,5 +147,7 @@ const styles = StyleSheet.create({
   fill: { height: 8, borderRadius: radius.pill, backgroundColor: colors.marigold },
   badges: { flexDirection: 'row', gap: space.md, marginTop: space.lg },
   badge: { width: 88, alignItems: 'center', padding: space.sm, borderRadius: radius.control, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  celebration: { backgroundColor: colors.ink, borderRadius: radius.hero, padding: space.xl, marginBottom: space.lg },
+  celebrationActions: { flexDirection: 'row', alignItems: 'center', gap: space.xl, marginTop: space.lg },
   walletRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
