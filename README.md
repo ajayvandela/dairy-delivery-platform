@@ -8,7 +8,7 @@ A milk-subscription system with three roles on one hosted backend:
 
 | | Link |
 |---|---|
-| Android APK | https://expo.dev/artifacts/eas/PscetIl6XfBsGuCJS0YG7G2ZdE9ckHFCddh6mail5Jk.apk |
+| Android APK | https://expo.dev/artifacts/eas/RyPykJHuom4ZS34hV7KQNLcbTYbPXr23rXXRqisDV4w.apk |
 | Admin panel | https://dairy-delivery-platform.vercel.app |
 | API (Render) | https://worli-dairy-api-1u9h.onrender.com/health |
 
@@ -161,7 +161,7 @@ npm test        # unit tests: cutoff and effective dates, lockout and late sync,
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/worli_test npm test   # adds integration tests (wipes that DB)
 ```
 
-There are 175 tests in total. The integration tests run the real services against Postgres and cover:
+There are 176 tests in total. The integration tests run the real services against Postgres and cover:
 - a delivery marked twice;
 - the same offline batch synced twice;
 - a Razorpay verify call and webhook arriving twice;
