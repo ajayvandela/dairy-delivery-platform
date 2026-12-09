@@ -34,6 +34,13 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 160
         }
+      ],
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Worli Dairy records where each delivery is marked, as proof of delivery."
+        }
       ]
     ],
     "scheme": "worlidairy"

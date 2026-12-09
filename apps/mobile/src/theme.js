@@ -41,3 +41,17 @@ export const type = {
   small: { fontSize: 14, lineHeight: 20 },
   tiny: { fontSize: 12, lineHeight: 16 },
 };
+
+// The rider app is dark: riders work from 5 to 7 AM, often before sunrise, one-handed.
+// High contrast, large text and large buttons; the same marigold / leaf / chilli meanings.
+export const rider = {
+  bg: '#0F1A30', // deeper than ink, so cards on it stand out
+  card: colors.ink,
+  cardActive: colors.inkSoft,
+  line: 'rgba(243,246,250,0.14)',
+  text: colors.onInk,
+  muted: colors.onInkMuted,
+  accent: colors.marigold,
+  ok: '#4CC38A', // leaf, lifted for contrast on the dark background
+  bad: '#F0705F', // chilli, lifted for contrast
+};

@@ -3,18 +3,16 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts, BricolageGrotesque_400Regular, BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold,
 } from '@expo-google-fonts/bricolage-grotesque';
 import { useAuth } from '../lib/auth';
+import { queryClient } from '../lib/queryClient';
 import { colors, fonts } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
 
-export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 15 * 1000 } },
-});
 
 // Screens pushed on top of the tabs get a simple header with a back button.
 const pushed = (title) => ({

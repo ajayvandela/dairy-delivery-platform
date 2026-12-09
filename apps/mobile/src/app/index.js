@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth';
 export default function Index() {
   const { token, user, needsOnboarding } = useAuth();
   if (!token) return <Redirect href="/login" />;
-  if (user?.role === 'rider') return <Redirect href="/rider" />;
+  if (user?.role === 'rider') return <Redirect href="/route" />;
   if (needsOnboarding) return <Redirect href="/onboarding" />;
   return <Redirect href="/home" />;
 }
