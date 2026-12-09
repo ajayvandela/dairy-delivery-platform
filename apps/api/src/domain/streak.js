@@ -10,6 +10,16 @@
 
 const BREAKING_REASONS = new Set(['insufficient_balance', 'customer_unavailable', 'gate_locked']);
 
+// What one delivery day does to the streak: 'counts' (+1), 'resets' (back to 0),
+// 'pauses' (no change) or 'pending' (not final yet, ignored).
+// computeStreak and the app's streak history both use this, so they always agree.
+export function streakEffect(day) {
+  if (day.status === 'delivered') return 'counts';
+  if (day.status === 'pending') return 'pending';
+  if (BREAKING_REASONS.has(day.failure_reason)) return 'resets';
+  return 'pauses';
+}
+
 export function computeStreak(history) {
   const sorted = [...history].sort((a, b) => String(a.delivery_date).localeCompare(String(b.delivery_date)));
   let current = 0;
@@ -17,14 +27,15 @@ export function computeStreak(history) {
   let lastDate = null;
 
   for (const day of sorted) {
-    if (day.status === 'delivered') {
+    const effect = streakEffect(day);
+    if (effect === 'counts') {
       current += 1;
       longest = Math.max(longest, current);
       lastDate = String(day.delivery_date).slice(0, 10);
-    } else if (BREAKING_REASONS.has(day.failure_reason)) {
+    } else if (effect === 'resets') {
       current = 0;
     }
-    // everything else freezes the streak
+    // 'pauses' and 'pending' leave the streak as it is
   }
 
   return { current, longest, lastDate };

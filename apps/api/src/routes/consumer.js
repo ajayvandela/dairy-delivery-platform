@@ -9,6 +9,7 @@ import { maybeSyncWithClock } from '../services/orders.js';
 import * as plan from '../services/plan.js';
 import * as customers from '../services/customers.js';
 import { quoteRecharge } from '../services/payments.js';
+import { getRewards } from '../services/rewards.js';
 import { istDate } from '../domain/time.js';
 
 export const router = Router();
@@ -135,7 +136,15 @@ router.get('/notifications', async (req, res) => {
   res.json({ notifications: await customers.getNotifications(req.user.id) });
 });
 
+// Body { ids: [...] } marks just those; an empty body marks everything read.
 router.post('/notifications/read', async (req, res) => {
-  await customers.markNotificationsRead(req.user.id);
+  const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).max(50).default([]) }), req.body ?? {});
+  await customers.markNotificationsRead(req.user.id, ids);
   res.json({ ok: true });
+});
+
+// ---------- Rewards ----------
+
+router.get('/rewards', async (req, res) => {
+  res.json(await getRewards(req.user.id, req.now));
 });

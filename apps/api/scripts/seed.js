@@ -146,7 +146,7 @@ async function main() {
   await query(`
     INSERT INTO milestones (code, name, streak_days, reward_type, reward_paise, badge_icon) VALUES
       ('streak_7', '7-Day Streak', 7, 'wallet_credit', 2000, '🥉'),
-      ('streak_30', '30-Day Streak: Free Curd', 30, 'wallet_credit', 4500, '🥈'),
+      ('streak_30', '30-Day Streak', 30, 'wallet_credit', 4500, '🥈'),
       ('streak_90', '90-Day Streak', 90, 'wallet_credit', 10000, '🥇')`);
 
   // People

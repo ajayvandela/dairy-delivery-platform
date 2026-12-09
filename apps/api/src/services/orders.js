@@ -11,7 +11,9 @@ import { query, withTx } from '../db.js';
 import { buildOrderLines } from '../domain/pricing.js';
 import { isOnVacation } from '../domain/schedule.js';
 import { introRemainingDays } from '../domain/offers.js';
-import { addDays, describeChangeTiming, isDateLocked, isPastLockout, istDate } from '../domain/time.js';
+import {
+  addDays, describeChangeTiming, formatDate, formatTime, isDateLocked, isPastLockout, istDate,
+} from '../domain/time.js';
 import { getSettings } from './settings.js';
 import { notify } from './notifications.js';
 import { rupees } from './wallet.js';
@@ -262,23 +264,26 @@ export async function ensureLocked(date, now = new Date()) {
 
 // After the rider lockout, every stop still open becomes "missed delivery window".
 // The customer is not charged (charges only happen on Delivered).
+// Earlier days are swept too: if the server slept through a whole day (no request,
+// no cron tick), that day's open stops must not stay "pending" forever.
 export async function finalizeLockout(date, now = new Date()) {
   const settings = await getSettings();
-  if (!isPastLockout(date, now, settings)) return { finalized: 0 };
+  const through = isPastLockout(date, now, settings) ? date : addDays(date, -1);
 
   return withTx(async (client) => {
     const { rows } = await client.query(
       `UPDATE deliveries SET status = 'not_delivered', failure_reason = 'missed_delivery_window'
-        WHERE delivery_date = $1 AND status = 'pending'
-        RETURNING id, customer_id`,
-      [date],
+        WHERE delivery_date <= $1 AND status = 'pending'
+        RETURNING id, customer_id, delivery_date::text AS delivery_date`,
+      [through],
     );
     for (const row of rows) {
+      const when = row.delivery_date === date ? 'today' : `on ${formatDate(row.delivery_date)}`;
       await notify(client, row.customer_id, {
         type: 'not_delivered',
-        title: 'We missed your delivery today',
-        body: 'Sorry, our rider could not reach you before 7 AM. You have not been charged.',
-        data: { deliveryId: row.id, date },
+        title: `We missed your delivery ${when}`,
+        body: `Sorry, our rider could not reach you before ${formatTime(settings.rider_lockout_time)}. You have not been charged.`,
+        data: { deliveryId: row.id, date: row.delivery_date },
       });
     }
     return { finalized: rows.length };
@@ -300,8 +305,9 @@ export async function reopenIfLockoutMoved(date, now = new Date()) {
 }
 
 // Brings stored data up to date with the clock: locks today (if missed) and tomorrow
-// (once past the cutoff), and closes today's stops after the lockout. Called by the
-// cron tick and lazily before reads, so correctness never depends on the cron alone.
+// (once past the cutoff), and closes open stops once their lockout has passed (today's
+// and any earlier day's). Called by the cron tick and lazily before reads, so
+// correctness never depends on the cron alone.
 export async function syncWithClock(now = new Date()) {
   const today = istDate(now);
   const tomorrow = addDays(today, 1);

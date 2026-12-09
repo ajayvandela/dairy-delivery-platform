@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { hasDb, resetDb, closeDb, basicWorld, createCustomer, deliveryFor, walletEntries } from './helpers.js';
 import { query } from '../../src/db.js';
 import { computeOrdersForDate, ensureLocked, finalizeLockout } from '../../src/services/orders.js';
-import { atIst } from '../../src/domain/time.js';
+import { addDays, atIst } from '../../src/domain/time.js';
 
 const D = '2026-12-09';
 const beforeCutoff = atIst('2026-12-08', '19:59');
@@ -87,5 +87,15 @@ describe.skipIf(!hasDb)('orders for a date', () => {
 
     expect(await deliveryFor(w.customer.id, D)).toMatchObject({ status: 'not_delivered', failure_reason: 'missed_delivery_window' });
     expect(await walletEntries(w.customer.id)).toHaveLength(0);
+  });
+
+  it('a day the server slept through is closed on the next sync, even before today\'s lockout', async () => {
+    await ensureLocked(D, atCutoff);
+    // No request or tick at all on D; the next one arrives the following morning at 06:00.
+    const nextMorning = atIst(addDays(D, 1), '06:00');
+    expect(await finalizeLockout(addDays(D, 1), nextMorning)).toEqual({ finalized: 1 });
+    expect(await deliveryFor(w.customer.id, D)).toMatchObject({ status: 'not_delivered', failure_reason: 'missed_delivery_window' });
+    const note = (await query('SELECT title FROM notifications WHERE user_id = $1', [w.customer.id])).rows[0];
+    expect(note.title).toMatch(/^We missed your delivery on /);
   });
 });
