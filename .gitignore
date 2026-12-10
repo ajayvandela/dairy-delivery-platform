@@ -10,3 +10,6 @@ build/
 coverage/
 # Take-home brief stays private (not for a public repo)
 Mobile Engineer Take-Home_*.md
+
+# Personal notes (recording script etc.), not part of the submission
+notes/
